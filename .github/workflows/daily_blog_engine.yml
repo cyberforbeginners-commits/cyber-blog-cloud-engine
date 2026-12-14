@@ -1,0 +1,56 @@
+name: CyberSecurityForBeginners Daily Cloud Engine
+
+on:
+  schedule:
+    # Runs every day at 11:00 UTC (06:00 AM US Eastern Standard Time)
+    - cron: "0 11 * * *"
+  workflow_dispatch:
+    inputs:
+      force_mode:
+        description: "Run mode (auto = Daily News + Mon/Wed/Fri Pillar)"
+        required: true
+        default: "auto"
+        type: choice
+        options:
+          - auto
+          - news
+          - roadmap
+          - tools
+          - qa
+
+permissions:
+  contents: write
+
+jobs:
+  publish-blog-and-social:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Python dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run Autonomous Blog Engine
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          MAKE_WEBHOOK_URL: ${{ secrets.MAKE_WEBHOOK_URL }}
+          FREEIMAGE_API_KEY: ${{ secrets.FREEIMAGE_API_KEY }}
+          GEMINI_MODEL: "gemini-2.5-flash"
+          FORCE_MODE: ${{ github.event.inputs.force_mode || 'auto' }}
+        run: python run_blog_engine.py --force-mode "$FORCE_MODE"
+
+      - name: Commit updated ledger (keeps cron active past 60 days)
+        run: |
+          git config user.name "cyber-blog-bot"
+          git config user.email "bot@cybersecuritytips.site"
+          git add state/ledger.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: update cloud engine ledger [skip ci]"
+            git push
+          fi
